@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerenciamento de Alunos</title>
+</head>
+
+<style>
+    :root {
+        --primary-color: #4e73df;
+        --success-color: #1cc88a;
+        --dark-bg: #f8f9fc;
+        --text-color: #5a5c69;
+    }
+
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background-color: var(--dark-bg);
+        color: var(--text-color);
+        margin: 0;
+        display: flex;
+        justify-content: center;
+        padding: 50px;
+    }
+
+    .container {
+        width: 100%;
+        max-width: 800px;
+        background: white;
+        padding: 30px;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+    }
+
+    h2 {
+        color: #3a3b45;
+        border-left: 5px solid var(--primary-color);
+        padding-left: 15px;
+        margin-bottom: 25px;
+    }
+
+    input {
+        flex: 1;
+        padding: 12px;
+        border: 1px solid #d1d3e2;
+        border-radius: 6px;
+        outline: none;
+        margin-bottom: 10px;
+        width: calc(50% - 12px);
+    }
+
+    button {
+        background-color: var(--primary-color);
+        color: white;
+        border: none;
+        padding: 12px 25px;
+        border-radius: 6px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+    }
+
+    th {
+        background-color: #f1f3f9;
+        color: #4e73df;
+        padding: 15px;
+        text-align: left;
+    }
+
+    td {
+        padding: 15px;
+        border-bottom: 1px solid #e3e6f0;
+    }
+</style>
+<body>
+    <div class="container">
+        <h2>Cadastrar Novo Aluno</h2>
+        <form id="studentForm">
+            <input type="text" id="name" placeholder="Nome completo" oninput="liveSearch()" required />
+            <input type="email" id="email" placeholder="E-mail" required />
+            <button type="submit">Adicionar Aluno</button>
+        </form>
+
+        <h2>Lista de Alunos</h2>
+        <table id="studentTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nome</th>
+                    <th>E-mail</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8080/students';
+        let edittingStudent = null;
+
+        // 1. CARREGAR ALUNOS (GERAL)
+        async function loadStudents() {
+            try {
+                const response = await fetch(API_URL);
+                const students = await response.json();
+                renderTable(students);
+            } catch (error) {
+                console.error("Erro ao carregar:", error);
+            }
+        }
+
+        // --- NOVO: BUSCA EM TEMPO REAL ---
+        async function liveSearch() {
+            const query = document.getElementById('name').value;
+
+            // Se o campo estiver vazio, carrega a lista completa
+            if (query.trim() === "") {
+                loadStudents();
+                return;
+            }
+
+            try {
+                // Chama o endpoint de busca que você criou no Java
+                const response = await fetch(`${API_URL}/search?name=${encodeURIComponent(query)}`);
+                const students = await response.json();
+                renderTable(students);
+            } catch (error) {
+                console.error("Erro na busca dinâmica:", error);
+            }
+        }
+
+        // AUXILIAR: Renderiza as linhas da tabela
+        function renderTable(students) {
+            const tbody = document.querySelector("#studentTable tbody");
+            tbody.innerHTML = '';
+            students.forEach(s => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${s.id}</td>
+                        <td>${s.name}</td>
+                        <td>${s.email}</td>
+                        <td>
+                            <button onclick="prepareEdit(${s.id}, '${s.name}', '${s.email}')" style="background: #f6c23e;">Editar</button>
+                            <button onclick="deleteStudent(${s.id})" style="background: #e74a3b;">Excluir</button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        // 2. SALVAR (CREATE / UPDATE)
+        document.getElementById('studentForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('email').value;
+
+            const method = edittingStudent ? 'PUT' : 'POST';
+            const url = edittingStudent ? `${API_URL}/${edittingStudent}` : API_URL;
+
+            try {
+                await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email })
+                });
+
+                edittingStudent = null;
+                document.getElementById('studentForm').reset();
+                document.querySelector('#studentForm button').innerText = "Adicionar Aluno";
+                loadStudents();
+            } catch (error) {
+                console.error("Erro ao salvar:", error);
+            }
+        });
+
+        // 3. PREPARAR EDIÇÃO
+        function prepareEdit(id, name, email) {
+            document.getElementById('name').value = name;
+            document.getElementById('email').value = email;
+            edittingStudent = id;
+            document.querySelector('#studentForm button').innerText = "Salvar Alterações";
+        }
+
+        // 4. EXCLUIR
+        async function deleteStudent(id) {
+            if (confirm("Deseja excluir este aluno?")) {
+                await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+                loadStudents();
+            }
+        }
+
+        loadStudents();
+    </script>
+</body>
+</html>
